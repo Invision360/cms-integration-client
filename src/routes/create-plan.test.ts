@@ -69,7 +69,7 @@ describe('PartnerApiClient#createPlan', () => {
         jsonResponse(
           {
             error: 'plan_exists',
-            error_description: 'This case reference already has a plan.',
+            error_description: 'This planId already has a plan.',
           },
           false,
           409,
@@ -81,6 +81,30 @@ describe('PartnerApiClient#createPlan', () => {
       kind: 'http',
       statusCode: 409,
       code: 'plan_exists',
+    });
+  });
+
+  it('surfaces a caseIdentifier clash apart from a repeated planId', async () => {
+    const description =
+      "The caseIdentifier '5512' is already used by another plan in this organisation. No plan was created.";
+    const fetchImpl = jest
+      .fn()
+      .mockResolvedValueOnce(jsonResponse(tokenBody()))
+      .mockResolvedValueOnce(jsonResponse(delegatedBody()))
+      .mockResolvedValueOnce(
+        jsonResponse(
+          { error: 'case_identifier_in_use', error_description: description },
+          false,
+          409,
+        ),
+      );
+    const client = new PartnerApiClient({ ...CONFIG, fetch: fetchImpl });
+
+    await expect(client.createPlan('48213', PLAN)).rejects.toMatchObject({
+      kind: 'http',
+      statusCode: 409,
+      code: 'case_identifier_in_use',
+      message: description,
     });
   });
 

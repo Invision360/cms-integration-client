@@ -83,8 +83,9 @@ const plan = await vita.createPlan(coordinator.partnerUserRef, {
 ```
 
 `planId` is yours and becomes your handle for this plan; nothing on VITA's side parses
-it. `caseIdentifier` is what a coordinator reads on the plan in VITA. There is no VITA
-plan id to store -- every later call about this plan names it by `planId`.
+it. `caseIdentifier` is what a coordinator reads on the plan in VITA, and must be unique
+within an organisation. There is no VITA plan id to store -- every later call about this
+plan names it by `planId`.
 
 `assigneeId` is a mapped coordinator, and VITA applies its own rule: a coordinator may
 assign a plan to themselves, and only a VITA administrator may assign one to someone
@@ -95,6 +96,11 @@ integration restriction.
 safe to retry after a network timeout: if you did not see the response, send it again.
 Either it creates the plan or a `409 plan_exists` tells you the first attempt had
 already landed, and both outcomes are ones you can proceed from.
+
+**A `409 case_identifier_in_use` is not one of them.** It means another plan in the
+organisation already uses that `caseIdentifier`, even though your `planId` is new. No plan
+was created, so later calls naming that `planId` will fail. Stop, and send a
+`caseIdentifier` that is not in use.
 
 ## Step 2: upload a document
 
@@ -287,6 +293,8 @@ async function submitCaseToVita(caseRecord, coordinator, documents) {
       assigneeId: coordinator.partnerUserRef,
     });
   } catch (err) {
+    // Check the code, not the 409: case_identifier_in_use is also a 409, and
+    // leaves no plan to upload to.
     if (!(err instanceof PartnerApiError && err.code === 'plan_exists'))
       throw err;
   }
@@ -314,13 +322,14 @@ async function submitCaseToVita(caseRecord, coordinator, documents) {
 A repeated call for the same case is safe only because this wraps each step: `createPlan`
 throws `PartnerApiError` on `409 plan_exists` rather than returning quietly, and a
 re-sent document throws on `409 document_exists` the same way. Ignore those two codes and
-a retry after a partial failure picks up where it left off; anything else should
-propagate.
+a retry after a partial failure picks up where it left off; anything else, including
+`409 case_identifier_in_use`, should propagate.
 
 ## Handling errors
 
 Every failure from the client is a `PartnerApiError`, and its message is built only from
-the response, never from your request, so it is always safe to log.
+the response. It never holds a credential, but a `case_identifier_in_use` message names
+the `caseIdentifier` you sent, so check that your logs may hold one.
 
 ```ts
 try {
@@ -339,25 +348,26 @@ try {
 }
 ```
 
-| Call                      | Status | `code`                 | Meaning                                                                                       |
-| ------------------------- | ------ | ---------------------- | --------------------------------------------------------------------------------------------- |
-| `createPlan`              | `400`  | `invalid_target`       | The assignee isn't mapped. Provisioning, not a retry.                                         |
-| `createPlan`              | `400`  | `invalid_request`      | A field is wrong; `err.details` names which.                                                  |
-| `createPlan`              | `403`  | `assignment_forbidden` | The acting user may not assign to others.                                                     |
-| `createPlan`              | `409`  | `plan_exists`          | This `planId` already has a plan. Safe outcome.                                               |
-| `uploadDocument` request  | `400`  | `invalid_request`      | `filename`, `contentType` or `contentLength` refused.                                         |
-| `uploadDocument` request  | `403`  | `upload_forbidden`     | Not an admin, and the plan is assigned to another.                                            |
-| `uploadDocument` request  | `409`  | `document_exists`      | That filename is already claimed on the plan.                                                 |
-| `uploadDocument` request  | `409`  | `plan_not_open`        | The plan no longer accepts documents.                                                         |
-| `uploadDocument` request  | `409`  | `source_limit_reached` | The plan already holds 20 documents.                                                          |
-| `uploadDocument` request  | `409`  | `upload_in_progress`   | Lost a race with a concurrent identical request.                                              |
-| `getDocumentUploadStatus` | `400`  | `invalid_target`       | Unrecognised, superseded, or not yours. Not a retry -- except a freshly issued id, see above. |
-| `getPlanStatus`           | `404`  | `not_found`            | No plan exists for this reference.                                                            |
-| `getPlanStatus`           | `403`  | `plan_forbidden`       | The plan is assigned to another user, and the acting user is not an admin.                    |
-| `getPlanContent`          | `404`  | `not_found`            | As for `getPlanStatus`.                                                                       |
-| `getPlanContent`          | `403`  | `plan_forbidden`       | As for `getPlanStatus`.                                                                       |
-| `getPlanContent`          | `409`  | `plan_not_ready`       | The plan is not yet `in_progress` or `ready_to_import`. Check the status first.               |
-| Any call                  | `401`  | -                      | Retried once internally with a fresh token.                                                   |
+| Call                      | Status | `code`                   | Meaning                                                                                       |
+| ------------------------- | ------ | ------------------------ | --------------------------------------------------------------------------------------------- |
+| `createPlan`              | `400`  | `invalid_target`         | The assignee isn't mapped. Provisioning, not a retry.                                         |
+| `createPlan`              | `400`  | `invalid_request`        | A field is wrong; `err.details` names which.                                                  |
+| `createPlan`              | `403`  | `assignment_forbidden`   | The acting user may not assign to others.                                                     |
+| `createPlan`              | `409`  | `plan_exists`            | This `planId` already has a plan. Safe outcome.                                               |
+| `createPlan`              | `409`  | `case_identifier_in_use` | Another plan in the organisation uses this `caseIdentifier`. No plan was created, so stop.    |
+| `uploadDocument` request  | `400`  | `invalid_request`        | `filename`, `contentType` or `contentLength` refused.                                         |
+| `uploadDocument` request  | `403`  | `upload_forbidden`       | Not an admin, and the plan is assigned to another.                                            |
+| `uploadDocument` request  | `409`  | `document_exists`        | That filename is already claimed on the plan.                                                 |
+| `uploadDocument` request  | `409`  | `plan_not_open`          | The plan no longer accepts documents.                                                         |
+| `uploadDocument` request  | `409`  | `source_limit_reached`   | The plan already holds 20 documents.                                                          |
+| `uploadDocument` request  | `409`  | `upload_in_progress`     | Lost a race with a concurrent identical request.                                              |
+| `getDocumentUploadStatus` | `400`  | `invalid_target`         | Unrecognised, superseded, or not yours. Not a retry -- except a freshly issued id, see above. |
+| `getPlanStatus`           | `404`  | `not_found`              | No plan exists for this reference.                                                            |
+| `getPlanStatus`           | `403`  | `plan_forbidden`         | The plan is assigned to another user, and the acting user is not an admin.                    |
+| `getPlanContent`          | `404`  | `not_found`              | As for `getPlanStatus`.                                                                       |
+| `getPlanContent`          | `403`  | `plan_forbidden`         | As for `getPlanStatus`.                                                                       |
+| `getPlanContent`          | `409`  | `plan_not_ready`         | The plan is not yet `in_progress` or `ready_to_import`. Check the status first.               |
+| Any call                  | `401`  | -                        | Retried once internally with a fresh token.                                                   |
 
 `upload_in_progress` is the only one of these worth retrying automatically -- it's a
 lost race, not a policy decision, and asking again supersedes the previous grant. The

@@ -75,12 +75,17 @@ acting user to hold VITA's administrator role -- the same rule a coordinator mee
 directly -- and is a `403` otherwise. Both references must be mapped in your attachment.
 
 `planId` is yours and opaque to us; nothing on our side parses it. `caseIdentifier` is what a
-coordinator reads on the plan. Nothing in the response is a VITA identifier, and there is no VITA
-plan id to store: later calls about this plan name it by `planId`.
+coordinator reads on the plan, and must be unique within an organisation. Nothing in the response is
+a VITA identifier, and there is no VITA plan id to store: later calls about this plan name it by
+`planId`.
 
 **Retrying is safe.** A repeated `planId` never creates a second plan -- it comes back as a `409`
 with code `plan_exists`. So after a network timeout, send the same request again: either it
 succeeds, or the `409` tells you the first attempt had already landed.
+
+**Continue only on `plan_exists`.** A `409` with code `case_identifier_in_use` means another plan in
+the organisation already uses that `caseIdentifier`. No plan was created for your `planId`, so later
+calls naming it will fail. Send a `caseIdentifier` that is not in use.
 
 ## Uploading a document
 
@@ -273,8 +278,9 @@ payload in EXAMPLE.md.
 
 ## Handling errors
 
-Every failure is a `PartnerApiError` with a `kind`, safe to log since its message never echoes
-your request:
+Every failure is a `PartnerApiError` with a `kind`. Its message comes from the response and never
+holds a credential, but a `case_identifier_in_use` message names the `caseIdentifier` you sent, so
+check that your logs may hold one:
 
 ```ts
 import { PartnerApiError } from '@invision360/vita-ehcp-cms-client';
@@ -309,14 +315,15 @@ not a retry.
 `createPlan` retries a `401` once with a fresh delegated token, since one lives 15 minutes. Its
 other statuses are worth telling apart:
 
-| Status | `code`                 | Meaning                                                                                         |
-| ------ | ---------------------- | ----------------------------------------------------------------------------------------------- |
-| `400`  | `invalid_target`       | A named user isn't mapped. Needs provisioning, never a retry.                                   |
-| `400`  | `invalid_request`      | The request itself is wrong -- a missing field, or a malformed date. `err.details` names which. |
-| `403`  | `assignment_forbidden` | The acting user may not assign to others.                                                       |
-| `403`  | -                      | Your deployment is not attached to an active authority.                                         |
-| `409`  | `plan_not_ready`       | `getPlanContent` on a plan that is not `in_progress` or `ready_to_import`.                      |
-| `409`  | `plan_exists`          | This `planId` already has a plan.                                                               |
+| Status | `code`                   | Meaning                                                                                         |
+| ------ | ------------------------ | ----------------------------------------------------------------------------------------------- |
+| `400`  | `invalid_target`         | A named user isn't mapped. Needs provisioning, never a retry.                                   |
+| `400`  | `invalid_request`        | The request itself is wrong -- a missing field, or a malformed date. `err.details` names which. |
+| `403`  | `assignment_forbidden`   | The acting user may not assign to others.                                                       |
+| `403`  | -                        | Your deployment is not attached to an active authority.                                         |
+| `409`  | `plan_not_ready`         | `getPlanContent` on a plan that is not `in_progress` or `ready_to_import`.                      |
+| `409`  | `plan_exists`            | This `planId` already has a plan.                                                               |
+| `409`  | `case_identifier_in_use` | Another plan in the organisation uses this `caseIdentifier`. No plan was created.               |
 
 ## About this mirror
 
