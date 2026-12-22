@@ -161,7 +161,6 @@ describe('PartnerApiClient#getPlanContent', () => {
 
   it.each([
     [404, 'not_found'],
-    [403, 'plan_forbidden'],
     [409, 'plan_not_ready'],
   ])(
     'surfaces a %s as a typed PartnerApiError, never retried',

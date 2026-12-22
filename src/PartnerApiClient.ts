@@ -104,8 +104,8 @@ export class PartnerApiClient {
    *  Only `open` accepts documents. `in_progress` and `ready_to_import` can
    *  be imported. Retries once on a 401 with a fresh delegated token, for the
    *  same reason every other delegated call does. A 404 `not_found` means no
-   *  plan exists for the reference. A 403 `plan_forbidden` means the plan is
-   *  assigned to another user. Neither is worth retrying. Poll on an interval
+   *  plan the acting user can access exists for the reference. Not worth
+   *  retrying. Poll on an interval
    *  rather than once, as there is no callback. */
   getPlanStatus(
     partnerUserRef: string,
@@ -119,7 +119,7 @@ export class PartnerApiClient {
    *  not `in_progress` or `ready_to_import`; poll `getPlanStatus` first. At
    *  `in_progress` the plan is a draft and can still change in VITA, so
    *  compare `plan.contentRevision` to know whether your copy is stale.
-   *  A 404 `not_found` or 403 `plan_forbidden` is as for `getPlanStatus`.
+   *  A 404 `not_found` is as for `getPlanStatus`.
    *  Nothing here is worth retrying except a `network` failure.
    *
    *  Shape, in brief (`PlanContent` and its part types are exported):

@@ -356,16 +356,15 @@ try {
 | `createPlan`              | `409`  | `plan_exists`            | This `planId` already has a plan. Safe outcome.                                               |
 | `createPlan`              | `409`  | `case_identifier_in_use` | Another plan in the organisation uses this `caseIdentifier`. No plan was created, so stop.    |
 | `uploadDocument` request  | `400`  | `invalid_request`        | `filename`, `contentType` or `contentLength` refused.                                         |
-| `uploadDocument` request  | `403`  | `upload_forbidden`       | Not an admin, and the plan is assigned to another.                                            |
+| `uploadDocument` request  | `404`  | `not_found`              | No plan the acting user can access exists for this reference.                                 |
 | `uploadDocument` request  | `409`  | `document_exists`        | That filename is already claimed on the plan.                                                 |
 | `uploadDocument` request  | `409`  | `plan_not_open`          | The plan no longer accepts documents.                                                         |
 | `uploadDocument` request  | `409`  | `source_limit_reached`   | The plan already holds 20 documents.                                                          |
 | `uploadDocument` request  | `409`  | `upload_in_progress`     | Lost a race with a concurrent identical request.                                              |
 | `getDocumentUploadStatus` | `400`  | `invalid_target`         | Unrecognised, superseded, or not yours. Not a retry -- except a freshly issued id, see above. |
-| `getPlanStatus`           | `404`  | `not_found`              | No plan exists for this reference.                                                            |
-| `getPlanStatus`           | `403`  | `plan_forbidden`         | The plan is assigned to another user, and the acting user is not an admin.                    |
+| `getDocumentUploadStatus` | `404`  | `not_found`              | The acting user can no longer access the upload's plan.                                       |
+| `getPlanStatus`           | `404`  | `not_found`              | No plan the acting user can access exists for this reference.                                 |
 | `getPlanContent`          | `404`  | `not_found`              | As for `getPlanStatus`.                                                                       |
-| `getPlanContent`          | `403`  | `plan_forbidden`         | As for `getPlanStatus`.                                                                       |
 | `getPlanContent`          | `409`  | `plan_not_ready`         | The plan is not yet `in_progress` or `ready_to_import`. Check the status first.               |
 | Any call                  | `401`  | -                        | Retried once internally with a fresh token.                                                   |
 

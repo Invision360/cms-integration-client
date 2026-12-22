@@ -60,10 +60,7 @@ describe('PartnerApiClient#getPlanStatus', () => {
     );
   });
 
-  it.each([
-    [404, 'not_found'],
-    [403, 'plan_forbidden'],
-  ])(
+  it.each([[404, 'not_found']])(
     'surfaces a %s as a typed PartnerApiError, never retried',
     async (statusCode, code) => {
       const fetchImpl = jest

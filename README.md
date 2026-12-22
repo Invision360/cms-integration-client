@@ -131,8 +131,8 @@ const plan = await client.getPlanStatus('user-ref-48213', '5512_7');
 | `failed`          | No              | No              |
 
 Only `open` accepts uploads. `in_progress` and `ready_to_import` can be imported. `id` is your own
-plan reference. An unknown reference is a `404` with code `not_found`, and a plan assigned to
-another user is a `403` with code `plan_forbidden`.
+plan reference. An unknown reference, or a plan the acting user can't access, is a `404` with
+code `not_found`.
 
 ## Reading a plan's content
 
@@ -142,7 +142,7 @@ const plan = await client.getPlanContent('user-ref-48213', '5512_7');
 ```
 
 Call it once `getPlanStatus` reports `in_progress` or `ready_to_import`. Any other status is a `409`
-with code `plan_not_ready`. A `404` `not_found` and a `403` `plan_forbidden` are as for the status
+with code `plan_not_ready`. A `404` `not_found` is as for the status
 call. The result is typed as `PlanContent`, and the part types (`PlanContentEntry`,
 `PlanContentNarrative` and the rest) are exported too.
 
